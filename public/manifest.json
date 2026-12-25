@@ -1,6 +1,6 @@
 {
-  "short_name": "React App",
-  "name": "Create React App Sample",
+  "short_name": "Bounty Board",
+  "name": "Bounty Board - Milestone and Contributor Platform",
   "icons": [
     {
       "src": "favicon.ico",

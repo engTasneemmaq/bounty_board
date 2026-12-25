@@ -34,7 +34,7 @@ import { MyTeam } from "./components/DashBoardComponents/DashBoardMainContent/My
 import Account from './pages/Account';
 import ResetPasswordSuccess from "components/Login/ResetPasswordSuccess";
 
-// Tasneem – works
+// Contributor milestones and applications
 import CompletedWork from "./components/DashBoardComponents/DashBoardMainContent/CompletedWork/CompletedWork";
 import CompletedMilestone from "./components/DashBoardComponents/DashBoardMainContent/CompletedWork/CompletedMilestone";
 import PendingBounties from "components/DashBoardComponents/DashBoardMainContent/PendingBounties/PendingBounties";
