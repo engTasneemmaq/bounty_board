@@ -62,10 +62,7 @@ const SignUpForm = () => {
         setLoading(true);
 
         try {
-            // Simulate API call delay
-            await new Promise(resolve => setTimeout(resolve, 1000));
-
-            const result = signUp({
+            const result = await signUp({
                 firstName,
                 lastName,
                 email,
@@ -83,7 +80,7 @@ const SignUpForm = () => {
                     navigate("/account");
                 }, 800);
             } else {
-                showMessage.error("Sign up failed. Please try again.");
+                showMessage.error(result.error || "Sign up failed. Please try again.");
                 console.error("Sign up failed:", result);
             }
         } catch (error) {

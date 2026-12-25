@@ -1,25 +1,36 @@
 import { createContext, useContext, useState, useEffect } from "react";
+import {
+  ApiError,
+  authApi,
+  hasRealJwtToken,
+  isBackendConfigured,
+  profileApi,
+} from "../services/api";
 
 const AuthContext = createContext(null);
 
 export const useAuth = () => useContext(AuthContext);
 
+function deriveUsername(email, firstName, lastName) {
+  const base = `${firstName || ""}_${lastName || ""}`.replace(/[^a-zA-Z0-9_]/g, "");
+  if (base.length >= 3) return base.slice(0, 26).toLowerCase();
+  const local = (email || "user").split("@")[0].replace(/[^a-zA-Z0-9_]/g, "");
+  return (local.length >= 3 ? local : `user_${Date.now().toString().slice(-4)}`).slice(0, 26);
+}
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Check if user is logged in on mount
   useEffect(() => {
-    // Check localStorage first (for "keep me logged in")
     let storedUser = localStorage.getItem("user");
     let storageType = "local";
-    
-    // If not in localStorage, check sessionStorage
+
     if (!storedUser) {
       storedUser = sessionStorage.getItem("user");
       storageType = "session";
     }
-    
+
     if (storedUser) {
       try {
         setUser(JSON.parse(storedUser));
@@ -35,18 +46,32 @@ export const AuthProvider = ({ children }) => {
     setIsLoading(false);
   }, []);
 
-  // Sign In function
-  const signIn = (email, password, keepLoggedIn = false) => {
-    // Check if user has incomplete setup
+  const persistSession = (userData, token, keepLoggedIn) => {
+    setUser(userData);
+    if (keepLoggedIn) {
+      localStorage.setItem("user", JSON.stringify(userData));
+      localStorage.setItem("token", token);
+      sessionStorage.removeItem("user");
+      sessionStorage.removeItem("token");
+    } else {
+      sessionStorage.setItem("user", JSON.stringify(userData));
+      sessionStorage.setItem("token", token);
+      localStorage.removeItem("user");
+      localStorage.removeItem("token");
+    }
+  };
+
+  // Sign In: targets POST /auth/login when backend is configured, falls back in standalone mode
+  const signIn = async (email, password, keepLoggedIn = false) => {
     const tempUser = sessionStorage.getItem("tempUser");
     if (tempUser) {
       try {
         const tempUserData = JSON.parse(tempUser);
         if (tempUserData.email === email && !tempUserData.accountSetupComplete) {
-          return { 
-            success: false, 
+          return {
+            success: false,
             needsSetup: true,
-            error: "Please complete your account setup first" 
+            error: "Please complete your account setup first",
           };
         }
       } catch (error) {
@@ -54,60 +79,72 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // TODO: Replace with actual API call
-    // For now, simulate successful login with account setup complete
-    const userData = {
-      id: Date.now(),
-      email: email,
-      firstName: email.split("@")[0],
-      lastName: "User",
-      avatar: `https://ui-avatars.com/api/?name=${email}&background=0A65CC&color=fff`,
-      createdAt: new Date().toISOString(),
-      accountSetupComplete: true, // Existing users have completed setup
-    };
-
-    setUser(userData);
-    
-    // Store user in localStorage if keepLoggedIn is true, otherwise use sessionStorage
-    if (keepLoggedIn) {
-      localStorage.setItem("user", JSON.stringify(userData));
-      localStorage.setItem("token", "mock-token-" + userData.id);
-      // Clear sessionStorage to avoid conflicts
-      sessionStorage.removeItem("user");
-      sessionStorage.removeItem("token");
-    } else {
-      sessionStorage.setItem("user", JSON.stringify(userData));
-      sessionStorage.setItem("token", "mock-token-" + userData.id);
-      // Clear localStorage to avoid conflicts
-      localStorage.removeItem("user");
-      localStorage.removeItem("token");
+    let token = "mock-token-" + Date.now();
+    if (isBackendConfigured()) {
+      try {
+        const data = await authApi.login(email, password);
+        if (data && data.access_token) {
+          token = data.access_token;
+        }
+      } catch (err) {
+        if (err instanceof ApiError && !err.isNetworkError) {
+          return { success: false, error: err.message };
+        }
+      }
     }
 
+    const userData = {
+      id: Date.now(),
+      email,
+      firstName: email.split("@")[0],
+      lastName: "User",
+      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(email)}&background=0A65CC&color=fff`,
+      createdAt: new Date().toISOString(),
+      accountSetupComplete: true,
+    };
+
+    persistSession(userData, token, keepLoggedIn);
     return { success: true, user: userData };
   };
 
-  // Sign Up function
-  const signUp = (userData) => {
-    // TODO: Replace with actual API call
-    // For now, simulate successful registration
+  // Sign Up: targets POST /auth/register when backend is configured, falls back in standalone mode
+  const signUp = async (userData) => {
+    if (isBackendConfigured()) {
+      try {
+        await authApi.register({
+          firstName: userData.firstName,
+          lastName: userData.lastName,
+          email: userData.email,
+          username:
+            userData.username ||
+            deriveUsername(userData.email, userData.firstName, userData.lastName),
+          password: userData.password,
+        });
+      } catch (err) {
+        if (err instanceof ApiError && !err.isNetworkError) {
+          return { success: false, error: err.message };
+        }
+      }
+    }
+
     const newUser = {
       id: Date.now(),
       email: userData.email,
       firstName: userData.firstName,
       lastName: userData.lastName,
-      avatar: `https://ui-avatars.com/api/?name=${userData.firstName}+${userData.lastName}&background=0A65CC&color=fff`,
+      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(
+        `${userData.firstName}+${userData.lastName}`
+      )}&background=0A65CC&color=fff`,
       createdAt: new Date().toISOString(),
-      accountSetupComplete: false, // Track if account setup is complete
+      accountSetupComplete: false,
     };
 
-    // Store user temporarily (not logged in yet)
     sessionStorage.setItem("tempUser", JSON.stringify(newUser));
-
     return { success: true, user: newUser, needsSetup: true };
   };
 
-  // Complete account setup and log in
-  const completeAccountSetup = (setupData) => {
+  // Complete account setup and sync personal/profile/contact fields if a real JWT is present
+  const completeAccountSetup = async (setupData) => {
     const tempUser = sessionStorage.getItem("tempUser");
     if (!tempUser) return { success: false, error: "No user found" };
 
@@ -118,19 +155,30 @@ export const AuthProvider = ({ children }) => {
       accountSetupComplete: true,
     };
 
-    setUser(completeUser);
-    
-    // Store user in localStorage (now logged in)
-    localStorage.setItem("user", JSON.stringify(completeUser));
-    localStorage.setItem("token", "mock-token-" + completeUser.id);
-    
-    // Clear temporary storage
-    sessionStorage.removeItem("tempUser");
+    if (isBackendConfigured() && hasRealJwtToken()) {
+      try {
+        await profileApi.updatePersonal({
+          firstName: completeUser.firstName,
+          lastName: completeUser.lastName,
+          jobTitle: completeUser.jobTitle,
+          education: completeUser.education,
+          personalWebsite: completeUser.website,
+        });
+      } catch (_) {
+        // Keep local onboarding flow responsive if optional fields fail validation
+      }
+    }
 
+    const existingToken =
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("token") ||
+      "mock-token-" + completeUser.id;
+
+    persistSession(completeUser, existingToken, true);
+    sessionStorage.removeItem("tempUser");
     return { success: true, user: completeUser };
   };
 
-  // Sign Out function
   const signOut = () => {
     setUser(null);
     localStorage.removeItem("user");
@@ -139,12 +187,30 @@ export const AuthProvider = ({ children }) => {
     sessionStorage.removeItem("token");
   };
 
-  // Update user profile
-  const updateUser = (updatedData) => {
+  // Update user profile locally and sync PATCH /profile/personal when connected to backend
+  const updateUser = async (updatedData) => {
     const updatedUser = { ...user, ...updatedData };
+
+    if (isBackendConfigured() && hasRealJwtToken()) {
+      try {
+        const personalPayload = {};
+        if (updatedData.firstName) personalPayload.firstName = updatedData.firstName;
+        if (updatedData.lastName) personalPayload.lastName = updatedData.lastName;
+        if (updatedData.jobTitle) personalPayload.jobTitle = updatedData.jobTitle;
+        if (updatedData.currentPosition) personalPayload.currentPosition = updatedData.currentPosition;
+        if (updatedData.education) personalPayload.education = updatedData.education;
+        if (updatedData.website) personalPayload.personalWebsite = updatedData.website;
+        if (Object.keys(personalPayload).length > 0) {
+          await profileApi.updatePersonal(personalPayload);
+        }
+      } catch (err) {
+        if (err instanceof ApiError && !err.isNetworkError) {
+          return { success: false, error: err.message };
+        }
+      }
+    }
+
     setUser(updatedUser);
-    
-    // Update in storage
     const storedInLocal = localStorage.getItem("user");
     if (storedInLocal) {
       localStorage.setItem("user", JSON.stringify(updatedUser));
@@ -159,6 +225,7 @@ export const AuthProvider = ({ children }) => {
     user,
     isLoading,
     isAuthenticated: !!user,
+    backendConnected: isBackendConfigured(),
     signIn,
     signUp,
     signOut,
@@ -168,4 +235,3 @@ export const AuthProvider = ({ children }) => {
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
-

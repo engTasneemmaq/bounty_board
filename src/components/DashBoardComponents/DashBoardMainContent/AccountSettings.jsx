@@ -412,7 +412,7 @@ export default function Settings() {
   };
 
   // Handle Save Changes
-  const handleSaveChanges = () => {
+  const handleSaveChanges = async () => {
     if (!validateForm()) {
       showMessage.error('Please fix the errors before saving');
       return;
@@ -443,14 +443,12 @@ export default function Settings() {
       biography: bio,
     };
 
-    // Update user in AuthContext
-    const result = updateUser(formData);
+    const result = await updateUser(formData);
     
     if (result.success) {
-      console.log('Settings saved successfully:', result.user);
-      showMessage.success('Settings saved successfully! ✨');
+      showMessage.success('Settings saved successfully!');
     } else {
-      showMessage.error('Failed to save settings');
+      showMessage.error(result.error || 'Failed to save settings');
     }
   };
 

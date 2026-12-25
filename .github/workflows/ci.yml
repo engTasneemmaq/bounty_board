@@ -16,6 +16,8 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm install --legacy-peer-deps
+      - name: Run API client tests
+        run: npm test -- --watchAll=false src/services/api.test.js
       - name: Production build
         env:
           CI: "false"

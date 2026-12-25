@@ -10,9 +10,8 @@ export const FinalPageForProfile = ({ allFormData }) => {
     const { completeAccountSetup } = useAuth();
     const { setProfile } = useProfile();
 
-    const handleComplete = () => {
-        // Complete account setup and log in
-        const result = completeAccountSetup(allFormData);
+    const handleComplete = async () => {
+        const result = await completeAccountSetup(allFormData);
         
         if (result.success) {
             // Set profile for compatibility

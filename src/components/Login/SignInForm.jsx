@@ -97,10 +97,7 @@ const SignInForm = () => {
     setLoading(true);
     
     try {
-      // Simulate API call delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      const result = signIn(email, pwd, keep);
+      const result = await signIn(email, pwd, keep);
       
       if (result.success) {
         // Also set profile for compatibility

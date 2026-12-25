@@ -5,6 +5,7 @@ import { MoveLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../../context/AuthContext";
 import { useEffect } from "react";
+import { bountyApi, hasRealJwtToken, isBackendConfigured } from "../../../services/api";
 
 export const ModalForPostBounty = ({ bountyData, milestones }) => {
   const navigate = useNavigate();
@@ -41,21 +42,18 @@ export const ModalForPostBounty = ({ bountyData, milestones }) => {
         application: [] // Empty array for applications
       };
 
-      console.log("=== Saving New Bounty ===");
-      console.log("User:", user);
-      console.log("User ID:", user?.id);
-      console.log("New Bounty:", newBounty);
-
-      // Get existing bounties from localStorage
       const existingBounties = JSON.parse(localStorage.getItem("postedBounties") || "[]");
-      
-      // Add new bounty
       existingBounties.push(newBounty);
-      
-      // Save back to localStorage
       localStorage.setItem("postedBounties", JSON.stringify(existingBounties));
-      
-      console.log('✅ Bounty saved successfully with userId:', newBounty.userId);
+
+      if (isBackendConfigured() && hasRealJwtToken()) {
+        const payload = new FormData();
+        payload.append("title", bountyData.projectTitle || "");
+        payload.append("description", bountyData.description || "");
+        if (bountyData.category) payload.append("category", bountyData.category);
+        if (bountyData.expirationDate) payload.append("deadline", bountyData.expirationDate);
+        bountyApi.create(payload).catch(() => {});
+      }
     }
   }, [bountyData, milestones, user]);
 
