@@ -1,8 +1,11 @@
 # Bounty Board Frontend
 
 [![CI](https://github.com/engTasneemmaq/bounty_board/actions/workflows/ci.yml/badge.svg)](https://github.com/engTasneemmaq/bounty_board/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?logo=vercel)](https://bounty-board-tasnim.vercel.app/)
 
 React web application for the Bounty Board milestone and contributor platform. Integrated with [bounty_board_backend](https://github.com/engTasneemmaq/bounty_board_backend) (NestJS + PostgreSQL + JWT) via `src/services/api.js`, with automatic client-side persistence fallback when deployed standalone on Vercel.
+
+**Live demo:** [bounty-board-tasnim.vercel.app](https://bounty-board-tasnim.vercel.app/)
 
 ## Main screens and features
 
